@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "engine.h"
+#include "pcg_basic.h"
 
 #define BUFLEN 128
 
@@ -43,17 +45,57 @@ int read_play(board_t* board, char player){
     return 1;
 }
 
-int main(){
+void print_help(void){
+    printf("usage: hex <nsim>\n");
+    printf("nsim = No. simulations per empty cell\n");
+}
+
+void error_msg(const char* msg){
+    fprintf(stderr, "Error: %s\n", msg);
+}
+
+int main(int argc, char** argv){
     board_t board;
     board_init(&board, 7);
 
+    if (argc != 2) {
+        print_help();
+        return 1;
+    }
+    uint64_t nsim = strtoull(argv[1], NULL, 10);
+    if (nsim == 0) {
+        error_msg("Wrong number of nsim.");
+        return 1;
+    }
+
+    pcg32_random_t rng;
+    pcg32_srandom_r(&rng, time(0), (intptr_t)&rng);
+
     char player = 'x';
     
-    while (1){
+    while (1) {
+        printf("\n");
         board_print(&board);
-        if (!read_play(&board, player)) break;
-        if (game_end(&board)) break;
+
+        if (player == 'x') {
+            if(!read_play(&board, player)) break;
+        } else {
+            bstat_t st;
+            int r = 0, c = 0;
+            game_stats(&board, &rng, &st, nsim, 'o');
+            game_move(&board, &st, &r, &c);
+            board_play(&board, r, c, 'o');
+        }
+        if (game_xwins(&board)) {
+            printf("GANA X! \n");
+            break;
+        }
+        if (game_owins(&board)) {
+            printf("GANA O! \n");
+            break;
+        }
         player = (player == 'x') ? 'o' : 'x';
     }
+    
     return 0;
 }

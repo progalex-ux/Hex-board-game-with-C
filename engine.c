@@ -2,7 +2,7 @@
 
 #define MAX_CELLS (BOARD_MAX_MEMORY_SIZE * BOARD_MAX_MEMORY_SIZE)
 
-int game_xwins(board_t* board){
+int game_xwins(const board_t* board){
     int stack[MAX_CELLS][2], top = 0;
     char seen[BOARD_MAX_MEMORY_SIZE][BOARD_MAX_MEMORY_SIZE] = {{0}};
     int n = board->size;
@@ -22,7 +22,7 @@ int game_xwins(board_t* board){
     return 0;
 }
 
-int game_owins(board_t* board){
+int game_owins(const board_t* board){
     int stack[MAX_CELLS][2], top = 0;
     char seen[BOARD_MAX_MEMORY_SIZE][BOARD_MAX_MEMORY_SIZE] = {{0}};
     int n = board->size;
@@ -42,54 +42,76 @@ int game_owins(board_t* board){
     return 0;
 }
 
-static bstat_clear (bstat_t* st) {
+static void bstat_clear(const board_t* board, bstat_t* st) {
     for (unsigned j = 0; j < board->size; j++){
-        for (unsigned i = 0; i<board->size; i++){
-            st->stat[j][i] = 0;
+        for (unsigned i = 0; i < board->size; i++){
+            st->stat[j][i] = board->data[j][i] == '.'
+                ? 0
+                : INT64_MIN;
         }
     }
-    st->size = 0;
+    st->size = board->size;
 }
 
-uint64_t game_simulation(board_t* bd, uint64_t nsim, int row, int col,char color) {
+uint64_t game_simulation(board_t* bd, pcg32_random_t* rng,uint64_t nsim, int row, int col,char color) {
     board_t tmp;
-    char clr = color;
     
-
     uint64_t sum = 0;
-    for (uint64_t k = 0, k < nsim; k++){
+    for (uint64_t k = 0; k < nsim; k++){
         board_copy(&tmp, bd);
-        board_play(&tmp, row, col, clr);
+        if (!board_play(&tmp, row, col, color)) continue;
         int r = 0, c = 0, end = 0;
-        while (1){
+
+        if (game_xwins(&tmp)) end = (color == 'x') ? 1 : -1;
+        if (game_owins(&tmp)) end = (color == 'o') ? 1 : -1;
+
+        char clr = color;
+        while (end == 0){
             clr = (clr == 'x') ? 'o' : 'x';
             do {
-                r = random_number();
-                c = random_number();
+                r = pcg32_boundedrand_r(rng, bd->size);
+                c = pcg32_boundedrand_r(rng, bd->size);
             } while (!board_play(&tmp, r, c, clr));
 
             if(game_xwins(&tmp)) end  = (color == 'x') ? 1 : -1;
-            if(game_owins(&tmp)) end  = (color == '0') ? 1 : -1;
+            if(game_owins(&tmp)) end  = (color == 'o') ? 1 : -1;
             if(end!= 0) break;
         }
         sum += end;
     }
-    
-
+    return sum;
 }
 
-int game_stats(const board_t* board, bstat_t* st, uint64_t nsim, char color){ 
-    bstat_clear(st);
+int game_stats(const board_t* board,pcg32_random_t* rng ,bstat_t* st, uint64_t nsim, char color){ 
+    bstat_clear(board, st);
     
-    for (unsigned r = 0; r <bd-size; r++){
-        for (unsigned c = 0; c <bd-size; c++){
-            if (bd ->data[r][c] != '.') continue;
-            char clr = (color = 'x') ? 'o' : 'x'
-            st->stat[r][c] = game_simulation(&tmp, nsim, clr, r, c);
+    for (unsigned r = 0; r < board->size; r++){
+        for (unsigned c = 0; c < board->size; c++){
+            if (board->data[r][c] != '.') continue;
+            board_t tmp;
+            board_copy(&tmp, board);
+            st->stat[r][c] = game_simulation(&tmp, rng, nsim, r, c, color);
         }
     }
 
     return 1;
 }
 
-int game_end(board_t* board) { return game_state(board); }
+int game_move (const board_t* board, const bstat_t* st, int* row, int* col){
+    int maxr = -1;
+    int maxc = -1;
+    int64_t maxv = INT64_MIN;
+    for (int r = 0; r < st->size; r++){
+        for (int c = 0; c < st->size; c++){
+            if (board->data[r][c] != '.') continue;
+            if (st->stat[r][c] > maxv){
+                maxr = r;
+                maxc = c;
+                maxv = st->stat[r][c];
+            } 
+        }
+    }
+    *row = maxr;
+    *col = maxc;
+    return 1;
+}
