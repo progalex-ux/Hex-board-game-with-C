@@ -11,6 +11,11 @@ typedef struct {
     int64_t stat[BOARD_MAX_MEMORY_SIZE][BOARD_MAX_MEMORY_SIZE];
 } bstat_t;
 
+// Inicializa la estructura bstat_t
+void bstat_clear(const board_t* board, bstat_t* st);
+int bstat_sum(bstat_t* st_sum, const bstat_t* st);
+
+
 int game_xwins(const board_t* board);
 int game_owins(const board_t* board);
 uint64_t game_simulation(board_t* bd, pcg32_random_t* rng, uint64_t nsim,

@@ -2,11 +2,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
+#include <sys/wait.h>
 #include "engine.h"
 #include "pcg_basic.h"
 
 #define BUFLEN 128
 #define MAX_PROC 64
+#define READ 0
+#define WRITE 1
 
 int str_to_coord(const char* str, int* colc, int* row){
     int c, r;
@@ -73,28 +77,54 @@ int main(int argc, char** argv){
     board_t board;
     board_init(&board, 7);
 
-    if (argc != 3) print_help();
+    if (argc != 3) {
+        print_help();
+        return 1;
+    }
 
     int nproc = atoi(argv[1]);
-    if ( nproc < 1 && nproc > MAX_PROC) error_msg("Wrong number of processes");
+    if (nproc < 1 || nproc > MAX_PROC) {
+        error_msg("Wrong number of processes");
+        return 1;
+    }
 
     uint64_t nsim = strtoull(argv[2], NULL, 10);
-    if (nsim == 0) error_msg("Wrong number of nsim.");
+    if (nsim == 0) {
+        error_msg("Wrong number of nsim.");
+        return 1;
+    }
 
     // Init. PRNG
     pcg32_random_t rng;
     pcg32_srandom_r(&rng, time(0), (intptr_t)&rng);
 
     // Pipes
-    int pd[MAX_PROC][2]; // pipe array
+    int rpipe[MAX_PROC][2]; // read pipe for main
+    int wpipe[MAX_PROC][2]; // write pipe for main
     for ( int i = 0; i < nproc; i++ ) {
-        pipe(pd[i]);
+        pipe(rpipe[i]);
+        pipe(wpipe[i]);
     }
 
     // Process handling 
     pid_t plist[MAX_PROC];
     int rank = proc_launch(plist, nproc);
 
+    if (rank){
+        for (int i=0; i < nproc; i++) {
+            if ( i+1 != rank) {
+                close(wpipe[i][READ]);
+                close(rpipe[i][WRITE]);
+            }
+            close(wpipe[i][WRITE]);
+            close(rpipe[i][READ]);
+        }
+    } else {
+        for (int i = 0; i < nproc; i++) {
+            close(wpipe[i][READ]);
+            close(rpipe[i][WRITE]);
+        }
+    }
     
     if (rank == 0) {
         char player = 'x';
@@ -106,12 +136,22 @@ int main(int argc, char** argv){
                 if(!read_play(&board, player)) break;
             } else {
                 bstat_t st;
+                bstat_t st_sum;
                 int r = 0, c = 0;
-                game_stats(&board, &rng, &st, nsim, 'o');
 
-                // write(pd[i][WRITE], &bd, sizeof(bd));
+                bstat_clear(&board, &st_sum);
 
-                game_move(&board, &st, &r, &c);
+                // game_stats(&board, &rng, &st, nsim, 'o');
+                for (int i = 0; i < nproc; i++){
+                    write(wpipe[i][WRITE], &board, sizeof(board));
+                }
+
+                for (int i = 0; i < nproc; i++){
+                    read(rpipe[i][READ], &st, sizeof(st));
+                    bstat_sum(&st_sum, &st);
+                }
+
+                game_move(&board, &st_sum, &r, &c);
                 board_play(&board, r, c, 'o');
             }
             if (game_xwins(&board)) {
@@ -124,13 +164,30 @@ int main(int argc, char** argv){
             }
             player = (player == 'x') ? 'o' : 'x';
         }
-    } else {
+    } else { // Codigo de los procesos
+        while (1) {
+            board_t bd;
+            int i = rank - 1;
+            if (read(wpipe[i][READ], &bd, sizeof(bd)) != (ssize_t)sizeof(bd))
+                break;
+            if (bd.size == 0)
+                break;
 
+            bstat_t st;
+            game_stats(&bd, &rng, &st, nsim, 'o');
+            write(rpipe[i][WRITE], &st, sizeof(st));
+        }
     }
 
-    for (int i = 0; i < nproc; i++ ){
-        waitpid(plist[i], NULL, 0);
+    if (rank == 0) {
+        board_t stop;
+        stop.size = 0;
+        for (int i = 0; i < nproc; i++){
+            write(wpipe[i][WRITE], &stop, sizeof(stop));
+        }
+        for (int i = 0; i < nproc; i++ ){
+            waitpid(plist[i], NULL, 0);
+        }
     }
-    
     return 0;
 }

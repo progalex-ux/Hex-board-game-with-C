@@ -42,15 +42,26 @@ int game_owins(const board_t* board){
     return 0;
 }
 
-static void bstat_clear(const board_t* board, bstat_t* st) {
-    for (unsigned j = 0; j < board->size; j++){
-        for (unsigned i = 0; i < board->size; i++){
+void bstat_clear(const board_t* board, bstat_t* st) {
+    for (int j = 0; j < board->size; j++){
+        for (int i = 0; i < board->size; i++){
             st->stat[j][i] = board->data[j][i] == '.'
                 ? 0
                 : INT64_MIN;
         }
     }
     st->size = board->size;
+}
+
+int bstat_sum(bstat_t* st_sum, const bstat_t* st) {
+    if (st_sum->size != st->size) return 0;
+    if (st_sum->size == 0) return 0;
+    for (int r = 0; r < st_sum->size; r++){
+        for (int c = 0; c < st_sum->size; c++){
+            st_sum->stat[r][c] += st->stat[r][c];
+        }
+    }
+    return 1;
 }
 
 uint64_t game_simulation(board_t* bd, pcg32_random_t* rng,uint64_t nsim, int row, int col,char color) {
@@ -85,8 +96,8 @@ uint64_t game_simulation(board_t* bd, pcg32_random_t* rng,uint64_t nsim, int row
 int game_stats(const board_t* board,pcg32_random_t* rng ,bstat_t* st, uint64_t nsim, char color){ 
     bstat_clear(board, st);
     
-    for (unsigned r = 0; r < board->size; r++){
-        for (unsigned c = 0; c < board->size; c++){
+    for (int r = 0; r < board->size; r++){
+        for (int c = 0; c < board->size; c++){
             if (board->data[r][c] != '.') continue;
             board_t tmp;
             board_copy(&tmp, board);
@@ -101,8 +112,8 @@ int game_move (const board_t* board, const bstat_t* st, int* row, int* col){
     int maxr = -1;
     int maxc = -1;
     int64_t maxv = INT64_MIN;
-    for (int r = 0; r < st->size; r++){
-        for (int c = 0; c < st->size; c++){
+    for (unsigned r = 0; r < st->size; r++){
+        for (unsigned c = 0; c < st->size; c++){
             if (board->data[r][c] != '.') continue;
             if (st->stat[r][c] > maxv){
                 maxr = r;

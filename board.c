@@ -14,8 +14,8 @@ int board_init(board_t* board, int size){
 
 int board_copy(board_t* cp, const board_t* bd){
     cp->size = bd->size;
-    for (unsigned r = 0; r < bd->size; r++){
-        for (unsigned c = 0; c < bd->size; c++){
+    for (int r = 0; r < bd->size; r++){
+        for (int c = 0; c < bd->size; c++){
             cp -> data[r][c] = bd->data[r][c];
         }
     }
