@@ -1,49 +1,26 @@
 #include "board.h"
 
-int board_init(board_t* board, int size){
-    if (board == NULL || size < 1 || size > BOARD_MAX_MEMORY_SIZE) return 0;
+#include <string.h>
 
+int hex_board_init(HexBoard *board, int size) {
+    // No dejamos crear tableros que no quepan en la estructura.
+    if (!board || size < 2 || size > HEX_MAX_SIZE) return 0;
     board->size = size;
-    for (int row = 0; row < size; row++) {
-        for (int col = 0; col < size; col++) {
-            board->data[row][col] = '.';
-        }
-    }
+    memset(board->cells, HEX_EMPTY, sizeof(board->cells));
     return 1;
 }
 
-int board_copy(board_t* cp, const board_t* bd){
-    cp->size = bd->size;
-    for (int r = 0; r < bd->size; r++){
-        for (int c = 0; c < bd->size; c++){
-            cp -> data[r][c] = bd->data[r][c];
-        }
-    }
+void hex_board_copy(HexBoard *destination, const HexBoard *source) {
+    *destination = *source;
+}
+
+int hex_board_play(HexBoard *board, int row, int col, char player) {
+    // Primero revisamos que la casilla pertenezca al tablero.
+    if (!board || row < 0 || col < 0 || row >= board->size || col >= board->size)
+        return 0;
+    // No se permite cambiar una ficha ya colocada ni usar otro símbolo.
+    if ((player != HEX_HUMAN && player != HEX_COMPUTER) ||
+        board->cells[row][col] != HEX_EMPTY) return 0;
+    board->cells[row][col] = player;
     return 1;
-}
-
-void board_print(const board_t* board){
-    for (int n = 0; n < board->size; n++) printf(" %c  ", 'A' + n);
-    printf("\n");
-    for (int row = 0; row < board->size; row++) {
-        for (int n = 0; n < row; n++) printf(" ");
-        printf ("%d ", row + 1);
-        for (int col = 0; col < board->size; col++) {
-            printf("%c   ", board -> data[row][col]);   
-        }
-        printf("%d", row + 1);
-        printf("\n");
-    }
-    for (int n = 0; n < board->size; n++) printf(" ");
-    for (int n = 0; n < board->size; n++) printf("   %c", 'A' + n);
-    printf("\n");
-}
-
-int board_play(board_t* board, int row, int col, char color) {
-    if ( col < 0 || col >= board->size || row < 0 || row >= board->size) return 0;
-    if (color != 'x' && color != 'o') return 0;
-    if (board->data[row][col] != '.') return 0;
-    board->data[row][col] = color; 
-    
-    return 1; 
 }
