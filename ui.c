@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "ui_raylib.h"
+#include "ui.h"
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -10,8 +10,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "board.h"
-#include "monte_carlo.h"
-#include "rules.h"
+#include "engine.h"
 
 #define WINDOW_MIN_WIDTH 900
 #define WINDOW_MIN_HEIGHT 650
@@ -36,7 +35,6 @@ typedef struct {
 } BoardLayout;
 
 static const Color WOOD_DARK = {91, 45, 22, 255};
-static const Color WOOD_MID = {145, 77, 36, 255};
 static const Color WOOD_LIGHT = {190, 116, 58, 255};
 static const Color WOOD_GRAIN = {219, 157, 91, 72};
 static const Color TILE_BASE = {203, 137, 66, 255};
@@ -48,8 +46,8 @@ static const Color STONE_WHITE = {229, 235, 239, 255};
 static void *search_run(void *arg) {
     SearchTask *task = arg;
     // La búsqueda corre aparte para que la ventana siga respondiendo.
-    task->success = hex_monte_carlo_best_move(&task->board, HEX_COMPUTER,
-        task->simulations, task->threads, task->seed, &task->best, NULL, 0);
+    task->success = hex_engine_best_move(&task->board, HEX_COMPUTER,
+        task->simulations, task->threads, task->seed, &task->best);
     atomic_store(&task->done, 1);
     return NULL;
 }
@@ -104,7 +102,7 @@ static void draw_wood_frame(Rectangle frame) {
     DrawRectangleRounded((Rectangle){frame.x + 11, frame.y + 11, frame.width - 22, frame.height - 22},
                          0.035f, 10, WOOD_DARK);
     DrawRectangleRounded((Rectangle){frame.x + 17, frame.y + 17, frame.width - 34, frame.height - 34},
-                         0.025f, 8, WOOD_MID);
+                         0.025f, 8, (Color){145, 77, 36, 255});
     DrawRectangleRounded((Rectangle){frame.x + 21, frame.y + 21, frame.width - 42, frame.height - 42},
                          0.02f, 6, (Color){116, 62, 31, 255});
 
@@ -155,11 +153,9 @@ static void draw_arrow(Vector2 from, Vector2 to, Color color, float thickness) {
     DrawLineEx(from, to, thickness, color);
     Vector2 direction = Vector2Normalize(Vector2Subtract(to, from));
     Vector2 side = {-direction.y, direction.x};
-    Vector2 tip = to;
-    Vector2 base = Vector2Subtract(tip, Vector2Scale(direction, thickness * 2.8f));
-    Vector2 left = Vector2Add(base, Vector2Scale(side, thickness * 1.5f));
-    Vector2 right = Vector2Subtract(base, Vector2Scale(side, thickness * 1.5f));
-    DrawTriangle(tip, left, right, color);
+    Vector2 base = Vector2Subtract(to, Vector2Scale(direction, thickness * 2.8f));
+    DrawTriangle(to, Vector2Add(base, Vector2Scale(side, thickness * 1.5f)),
+                 Vector2Subtract(base, Vector2Scale(side, thickness * 1.5f)), color);
 }
 
 static void draw_board(const HexBoard *board, const BoardLayout *layout,
@@ -262,8 +258,8 @@ int hex_raylib_run(int size, unsigned threads, uint64_t simulations) {
             search_started = 0;
             searching = 0;
             if (task.success && hex_board_play(&board, task.best.row, task.best.col, HEX_COMPUTER))
-                snprintf(status, sizeof(status), "IA: %c%d (%.0f%%)", 'A' + task.best.col,
-                         task.best.row + 1, task.best.win_rate * 100.0);
+                snprintf(status, sizeof(status), "IA: %c%d", 'A' + task.best.col,
+                         task.best.row + 1);
             else snprintf(status, sizeof(status), "La IA no encontró movimiento");
             result = hex_board_result(&board);
             if (result == HEX_HUMAN_WINS) snprintf(status, sizeof(status), "Ganan negras");
