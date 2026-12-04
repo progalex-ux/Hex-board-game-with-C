@@ -231,7 +231,7 @@ static void draw_board(const HexBoard *board, const BoardLayout *layout,
 int hex_raylib_run(int size, unsigned threads, uint64_t simulations) {
     HexBoard board;
     if (!hex_board_init(&board, size)) return 1;
-    InitWindow(1120, 760, "HEX - Monte Carlo paralelo");
+    InitWindow(1120, 760, "HEX");
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     SetTargetFPS(60);
     (void)time(NULL);
